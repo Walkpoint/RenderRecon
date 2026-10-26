@@ -3,6 +3,7 @@
 
 #include "Eigen/StdVector"
 #include "ray.h"
+#include "random.h"
 #include "math.h"
 
 namespace Geo
@@ -52,11 +53,24 @@ namespace Geo
         Eigen::Vector3f albedo;
     };
 
-    Ray ScatterLambertian(const Ray &rayIn, const HitRecord &rec, Eigen::Vector3f atten, LambertianMaterial m)
+    Ray ScatterLambertian(
+        const Ray &rayIn,
+        const HitRecord &rec,
+        Eigen::Vector3f &atten,
+        const LambertianMaterial &material,
+        unsigned int &seed)
     {
-        Eigen::Vector3f scatterDir = reflect(rayIn.dir, rec.n);
-        atten = atten.cwiseProduct(m.albedo);
-        return Ray{rec.p + rec.n * 0.001f, scatterDir};
+        Eigen::Vector3f normal = rec.n;
+        if (normal.dot(rayIn.dir) > 0.0f)
+            normal = -normal;
+
+        atten = atten.cwiseProduct(material.albedo);
+        Eigen::Vector3f scatter_dir = normal + random_unit_vector(seed);
+        if (scatter_dir.squaredNorm() <= 1e-12f)
+            scatter_dir = normal;
+
+        scatter_dir.normalize();
+        return Ray{rec.p + normal * 0.001f, scatter_dir};
     }
 }
 

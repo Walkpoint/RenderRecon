@@ -11,7 +11,8 @@ add_executable(RenderRecon src/main.cpp
     src/camera.h
     src/sphere.h
     src/io/ppm.h
-    src/core/image.h)
+    src/core/image.h
+    src/random.h)
 
 target_link_libraries(RenderRecon PRIVATE
     Eigen3::Eigen)
