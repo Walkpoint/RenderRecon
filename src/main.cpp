@@ -14,23 +14,25 @@ int main()
 {
     constexpr int image_width = 640;
     constexpr int image_height = 480;
-    constexpr float focal_length = 320.0f;
+    constexpr float focal_length_px = 320.0f;
 
     const int sample_count = 50;
     const int max_depth = 50;
 
-    const Eigen::Matrix3f rotation = Camera::cameraRotationMatrix(
+    const Eigen::Matrix3f R_world_to_camera =
+        Camera::makeWorldToCameraLookAt(
         Eigen::Vector3f(0.0f, 0.0f, -1.0f),
         Eigen::Vector3f(0.0f, 1.0f, 0.0f));
 
-    Eigen::Matrix3f intrinsics;
-    intrinsics << focal_length, 0.0f, image_width * 0.5f,
-        0.0f, focal_length, image_height * 0.5f,
-        0.0f, 0.0f, 1.0f;
+    const Eigen::Matrix3f K = Camera::makeIntrinsicMatrix(
+        focal_length_px,
+        focal_length_px,
+        image_width * 0.5f,
+        image_height * 0.5f);
 
-    const Camera::MVGCameraData camera(
-        intrinsics,
-        rotation,
+    const Camera::CameraView camera(
+        K,
+        R_world_to_camera,
         Eigen::Vector3f(0.0f, 0.0f, 0.0f));
     const Geo::Sphere blue_sphere{
         Eigen::Vector3f(0.0f, 0.0f, -3.0f), 1.0f, 0u};
@@ -63,7 +65,7 @@ int main()
                     camera,
                     static_cast<float>(x) + random_float(seed),
                     static_cast<float>(y) + random_float(seed));
-                Eigen::Vector3f atten = Eigen::Vector3f::Ones();
+                Eigen::Vector3f throughput = Eigen::Vector3f::Ones();
                 Eigen::Vector3f sample_color = Eigen::Vector3f::Zero();
 
                 for (int depth = 0; depth < max_depth; ++depth)
@@ -86,7 +88,7 @@ int main()
                             red_floor,
                             ray,
                             0.0f,
-                            hit ? rec.t : 1e30f,
+                            hit ? rec.ray_parameter : 1e30f,
                             floor_rec))
                     {
                         rec = floor_rec;
@@ -96,16 +98,20 @@ int main()
 
                     if (hit)
                     {
-                        ray = Geo::ScatterLambertian(
-                            ray, rec, atten, *material, seed);
+                        ray = Geo::scatterLambertian(
+                            ray, rec, throughput, *material, seed);
                     }
                     else
                     {
-                        const float t = 0.5f * (ray.dir.y() + 1.0f);
+                        const float sky_blend =
+                            0.5f * (ray.direction_world.y() + 1.0f);
                         const Eigen::Vector3f background =
-                            (1.0f - t) * Eigen::Vector3f{1.0f, 1.0f, 1.0f} +
-                            t * Eigen::Vector3f{0.5f, 0.7f, 1.0f};
-                        sample_color = atten.cwiseProduct(background);
+                            (1.0f - sky_blend) *
+                                Eigen::Vector3f{1.0f, 1.0f, 1.0f} +
+                            sky_blend *
+                                Eigen::Vector3f{0.5f, 0.7f, 1.0f};
+                        sample_color =
+                            throughput.cwiseProduct(background);
                         break;
                     }
                 }

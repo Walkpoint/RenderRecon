@@ -5,16 +5,17 @@
 
 struct HitRecord
 {
-    float t;           // 射线参数
-    Eigen::Vector3f p; // 交点
-    Eigen::Vector3f n; // 法线
-    int materialID;
+    float ray_parameter;
+    Eigen::Vector3f point_world;
+    Eigen::Vector3f normal_world;
+    int material_id;
 };
 
 struct Ray
 {
-    Eigen::Vector3<float> orig;
-    Eigen::Vector3<float> dir;
+    Eigen::Vector3f origin_world;
+    
+    Eigen::Vector3f direction_world;
 };
 
 #endif

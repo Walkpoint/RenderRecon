@@ -1,85 +1,120 @@
 #ifndef CAMERA_H
 #define CAMERA_H
 
+#include <cmath>
+#include <limits>
+#include <stdexcept>
+
 #include "ray.h"
 #include "Eigen/stdVector"
 #include "Eigen/Dense"
 
 namespace Camera
 {
-    const float kParallelSinEpsilon = 1e-9;
+    constexpr float kParallelSinEpsilon = 1e-9f;
 
-    Eigen::Matrix3<float> cameraRotationMatrix(Eigen::Vector3<float> forward, Eigen::Vector3<float> up)
+    inline Eigen::Matrix3f makeWorldToCameraLookAt(
+        const Eigen::Vector3f &forward_world,
+        const Eigen::Vector3f &up_world)
     {
-        if (forward.norm() <= std::numeric_limits<float>::epsilon())
-            throw std::invalid_argument("CameraRotation: Forword is zero");
+        if (forward_world.norm() <= std::numeric_limits<float>::epsilon())
+            throw std::invalid_argument("look-at forward direction is zero");
 
-        const Eigen::Vector3f z = forward.normalized();
-        const Eigen::Vector3f cross = z.cross(up); // 中间值检查长度
-        const float crossLen = cross.norm();
+        const Eigen::Vector3f forward_axis_world =
+            forward_world.normalized();
+        const Eigen::Vector3f right_unscaled_world =
+            forward_axis_world.cross(up_world);
 
-        if (crossLen <= kParallelSinEpsilon)
+        if (right_unscaled_world.norm() <= kParallelSinEpsilon)
             throw std::invalid_argument(
-                "cameraRotationFromForwardUp: forward and up are parallel");
+                "look-at forward and up directions are parallel");
 
-        const Eigen::Vector3f x = cross / crossLen;
-        const Eigen::Vector3f y = z.cross(x);
+        const Eigen::Vector3f right_axis_world =
+            right_unscaled_world.normalized();
+        const Eigen::Vector3f down_axis_world =
+            forward_axis_world.cross(right_axis_world);
 
-        Eigen::Matrix3<float> R;
-        R.row(0) = x.transpose();
-        R.row(1) = y.transpose();
-        R.row(2) = z.transpose();
-        return R;
+        Eigen::Matrix3f R_world_to_camera;
+        R_world_to_camera.row(0) = right_axis_world.transpose();
+        R_world_to_camera.row(1) = down_axis_world.transpose();
+        R_world_to_camera.row(2) = forward_axis_world.transpose();
+        return R_world_to_camera;
     }
 
-    Eigen::Matrix3<float> cameraIntrinsicsMatrix(float fx, float fy, float cx, float cy)
+    inline Eigen::Matrix3f makeIntrinsicMatrix(
+        float fx,
+        float fy,
+        float cx,
+        float cy,
+        float skew = 0.0f)
     {
-        if (fx > 0.0 || fy > 0.0)
-            throw std::invalid_argument("cameraIntrinsicsMatrix: Meanless camera");
+        if (fx <= 0.0f || fy <= 0.0f)
+            throw std::invalid_argument(
+                "makeIntrinsicMatrix: focal lengths must be positive");
 
-        Eigen::Matrix3<float> K;
-        K.row(0) = Eigen::RowVector3<float>(fx, 0.0, cx);
-        K.row(1) = Eigen::RowVector3<float>(0.0, fy, cy);
-        K.row(2) = Eigen::RowVector3<float>(0.0, 0.0, 1.0);
+        Eigen::Matrix3f K;
+        K.row(0) = Eigen::RowVector3f(fx, skew, cx);
+        K.row(1) = Eigen::RowVector3f(0.0f, fy, cy);
+        K.row(2) = Eigen::RowVector3f(0.0f, 0.0f, 1.0f);
         return K;
     }
 
-    struct MVGCameraData
+    struct CameraView
     {
-        Eigen::Matrix3<float> k;
-        Eigen::Matrix3<float> r;
-        Eigen::Vector3f center;
+        Eigen::Matrix3f K;
+        Eigen::Matrix3f R_world_to_camera;
+        Eigen::Vector3f t_world_to_camera;
 
-        MVGCameraData(Eigen::Matrix3<float> K, Eigen::Matrix3<float> R, Eigen::Vector3<float> Center)
-            : k(K), r(R), center(Center) {}
+        CameraView(
+            const Eigen::Matrix3f &K_,
+            const Eigen::Matrix3f &R_world_to_camera_,
+            const Eigen::Vector3f &t_world_to_camera_)
+            : K(K_),
+              R_world_to_camera(R_world_to_camera_),
+              t_world_to_camera(t_world_to_camera_)
+        {
+        }
+
+        Eigen::Vector3f cameraCenter() const
+        {
+            return -R_world_to_camera.transpose() *
+                   t_world_to_camera;
+        }
     };
 
-    Eigen::Matrix<float, 3, 4> ProjectMatrix(MVGCameraData &cam)
+    inline Eigen::Matrix<float, 3, 4> makeProjectionMatrix(
+        const CameraView &camera)
     {
-        const auto t = cam.r * cam.center;
         Eigen::Matrix<float, 3, 4> P;
-        P.leftCols<3>() = cam.k * cam.r;
-        P.col(3) = cam.k * t;
+        P.leftCols<3>() =
+            camera.K * camera.R_world_to_camera;
+        P.col(3) =
+            camera.K * camera.t_world_to_camera;
         return P;
     }
 
-    Ray pixelToRay(MVGCameraData cam, float u, float v)
+    inline Ray pixelToRay(
+        const CameraView &camera,
+        float u,
+        float v)
     {
-        const float fx = cam.k(0, 0);
-        const float fy = cam.k(1, 1);
-        const float cx = cam.k(0, 2);
-        const float cy = cam.k(1, 2);
+        const float fx = camera.K(0, 0);
+        const float fy = camera.K(1, 1);
+        const float skew = camera.K(0, 1);
+        const float cx = camera.K(0, 2);
+        const float cy = camera.K(1, 2);
 
-        const auto t = cam.r * cam.center;
+        const Eigen::Vector3f direction_camera{
+            ((u - cx) - skew * (v - cy) / fy) / fx,
+            (v - cy) / fy,
+            1.0f};
 
-        // 相机空间
-        Eigen::Vector3f D_Cam((u - cx) / fx, (v - cy) / fy, 1.0f);
-        // 世界空间
-        Eigen::Vector3f D_World = (cam.r.transpose() * D_Cam).normalized();
+        const Eigen::Vector3f direction_world =
+            (camera.R_world_to_camera.transpose() *
+             direction_camera.normalized())
+                .normalized();
 
-        Eigen::Vector3f C = -cam.r.transpose() * t;
-
-        return {C, D_World};
+        return Ray{camera.cameraCenter(), direction_world};
     }
 }
 

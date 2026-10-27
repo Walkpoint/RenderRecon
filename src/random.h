@@ -35,4 +35,5 @@ inline Eigen::Vector3f random_unit_vector(unsigned int &seed)
     }
 }
 
+
 #endif

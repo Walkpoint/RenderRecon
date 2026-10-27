@@ -10,36 +10,51 @@ namespace Geo
 {
     struct Sphere
     {
-        Eigen::Vector3f center;
+        Eigen::Vector3f center_world;
         float radius;
-        unsigned int materialID;
+        unsigned int material_id;
     };
 
-    inline bool hitSphere(const Sphere &s, const Ray &r, float tMin, float tMax, HitRecord &rec)
+    inline bool hitSphere(
+        const Sphere &sphere,
+        const Ray &ray,
+        float ray_parameter_min,
+        float ray_parameter_max,
+        HitRecord &hit_record)
     {
-        Eigen::Vector3f oc = r.orig - s.center;
-        const float a = r.dir.dot(r.dir);
-        const float half_b = oc.dot(r.dir);
-        const float c = oc.dot(oc) - s.radius * s.radius;
+        const Eigen::Vector3f origin_to_center_world =
+            ray.origin_world - sphere.center_world;
+        const float a =
+            ray.direction_world.dot(ray.direction_world);
+        const float half_b =
+            origin_to_center_world.dot(ray.direction_world);
+        const float c =
+            origin_to_center_world.dot(origin_to_center_world) -
+            sphere.radius * sphere.radius;
         const float d = half_b * half_b - a * c;
 
         if (d < 0.0f)
             return false;
 
         const float sqrtD = sqrtf(d);
-        float t = (-half_b - sqrtD) / a;
+        float ray_parameter = (-half_b - sqrtD) / a;
 
-        if (t < tMin || t > tMax)
+        if (ray_parameter < ray_parameter_min ||
+            ray_parameter > ray_parameter_max)
         {
-            t = (-half_b + sqrtD) / a;
-            if (t < tMin || t > tMax)
+            ray_parameter = (-half_b + sqrtD) / a;
+            if (ray_parameter < ray_parameter_min ||
+                ray_parameter > ray_parameter_max)
                 return false;
         }
 
-        rec.t = t;
-        rec.p = r.orig + r.dir * t;
-        rec.n = (rec.p - s.center) / s.radius;
-        rec.materialID = s.materialID;
+        hit_record.ray_parameter = ray_parameter;
+        hit_record.point_world =
+            ray.origin_world + ray.direction_world * ray_parameter;
+        hit_record.normal_world =
+            (hit_record.point_world - sphere.center_world) /
+            sphere.radius;
+        hit_record.material_id = sphere.material_id;
         return true;
     }
 
@@ -53,24 +68,28 @@ namespace Geo
         Eigen::Vector3f albedo;
     };
 
-    Ray ScatterLambertian(
-        const Ray &rayIn,
-        const HitRecord &rec,
-        Eigen::Vector3f &atten,
+    Ray scatterLambertian(
+        const Ray &ray_in,
+        const HitRecord &hit_record,
+        Eigen::Vector3f &throughput,
         const LambertianMaterial &material,
         unsigned int &seed)
     {
-        Eigen::Vector3f normal = rec.n;
-        if (normal.dot(rayIn.dir) > 0.0f)
-            normal = -normal;
+        Eigen::Vector3f facing_normal_world =
+            hit_record.normal_world;
+        if (facing_normal_world.dot(ray_in.direction_world) > 0.0f)
+            facing_normal_world = -facing_normal_world;
 
-        atten = atten.cwiseProduct(material.albedo);
-        Eigen::Vector3f scatter_dir = normal + random_unit_vector(seed);
+        throughput = throughput.cwiseProduct(material.albedo);
+        Eigen::Vector3f scatter_dir =
+            facing_normal_world + random_unit_vector(seed);
         if (scatter_dir.squaredNorm() <= 1e-12f)
-            scatter_dir = normal;
+            scatter_dir = facing_normal_world;
 
         scatter_dir.normalize();
-        return Ray{rec.p + normal * 0.001f, scatter_dir};
+        return Ray{
+            hit_record.point_world + facing_normal_world * 0.001f,
+            scatter_dir};
     }
 }
 
