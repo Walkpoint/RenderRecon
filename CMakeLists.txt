@@ -13,7 +13,7 @@ add_executable(RenderRecon src/main.cpp
     src/io/ppm.h
     src/core/image.h
     src/random.h
-    src/epipolar.h
+    src/parallex/epipolar.h
     src/math/math_utils.h
     src/parallax/trianglulation.h)
 
