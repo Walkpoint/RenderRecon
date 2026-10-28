@@ -11,8 +11,22 @@
 
 namespace Camera
 {
+    // Camera coordinates follow OpenCV/COLMAP: +X right, +Y down, +Z forward.
+    // They are right-handed. Pixel coordinates start at the image top-left,
+    // with U right and V down; the center of pixel (x, y) is (x + 0.5, y + 0.5).
+    //
+    // CameraView stores a world-to-camera transform:
+    //     x_camera = R_world_to_camera * x_world + t_world_to_camera
+    // and points with Z_camera > 0 lie in front of the camera. Consequently,
+    // P = K [R | t] maps homogeneous world points to homogeneous pixels.
+    //
+    // This namespace only defines the existing MVG camera and pinhole projection.
+    // It does not define world axes, Euler angles, quaternions, graphics view
+    // matrices, clip space, or NDC.
+
     constexpr float kParallelSinEpsilon = 1e-9f;
 
+    // up_world is the world-space direction that should appear up in the image.
     inline Eigen::Matrix3f makeWorldToCameraLookAt(
         const Eigen::Vector3f &forward_world,
         const Eigen::Vector3f &up_world)
@@ -61,6 +75,7 @@ namespace Camera
 
     struct CameraView
     {
+        // x_camera = R_world_to_camera * x_world + t_world_to_camera.
         Eigen::Matrix3f K;
         Eigen::Matrix3f R_world_to_camera;
         Eigen::Vector3f t_world_to_camera;

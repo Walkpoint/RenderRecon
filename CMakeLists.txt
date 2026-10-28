@@ -13,7 +13,9 @@ add_executable(RenderRecon src/main.cpp
     src/io/ppm.h
     src/core/image.h
     src/random.h
-    src/epipolar.h)
+    src/epipolar.h
+    src/math/math_utils.h
+    src/parallax/trianglulation.h)
 
 target_link_libraries(RenderRecon PRIVATE
     Eigen3::Eigen)

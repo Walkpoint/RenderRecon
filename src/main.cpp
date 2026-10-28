@@ -9,6 +9,7 @@
 #include "sphere.h"
 #include "core/image.h"
 #include "io/ppm.h"
+#include "epipolar.h"
 
 int main()
 {
@@ -19,6 +20,8 @@ int main()
     const int sample_count = 50;
     const int max_depth = 50;
 
+    // This scene uses X right, Y up, Z backward; the camera looks along -Z.
+    // World axes are separate from Camera's OpenCV/COLMAP camera axes.
     const Eigen::Matrix3f R_world_to_camera =
         Camera::makeWorldToCameraLookAt(
         Eigen::Vector3f(0.0f, 0.0f, -1.0f),
