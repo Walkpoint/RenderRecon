@@ -16,22 +16,27 @@ find_package(Eigen3 CONFIG REQUIRED)
 
 find_package(OpenMP REQUIRED)
 
-find_package(assimp REQUIRED)
+find_package(assimp CONFIG REQUIRED)
 
 add_executable(RenderRecon src/main.cpp
     src/ray.h
     src/camera.h
     src/sphere.h
     src/io/ppm.h
+    src/io/gltfloader.h
+    src/io/gltfloader.cpp
     src/core/image.h
     src/random.h
     src/parallax/epipolar.h
     src/math/math_utils.h
-    src/parallax/triangulation.h)
+    src/parallax/triangulation.h
+    src/scene_data.h
+    src/mesh.h)
 
 target_link_libraries(RenderRecon PRIVATE
     Eigen3::Eigen
     OpenMP::OpenMP_CXX
+    assimp::assimp
 )
 
 add_executable(EpipolarPipeline
