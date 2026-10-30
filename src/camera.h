@@ -3,11 +3,12 @@
 
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <stdexcept>
 
 #include "ray.h"
-#include "Eigen/stdVector"
-#include "Eigen/Dense"
+#include <Eigen/stdVector>
+#include <Eigen/Dense>
 
 namespace Camera
 {
@@ -130,6 +131,27 @@ namespace Camera
                 .normalized();
 
         return Ray{camera.cameraCenter(), direction_world};
+    }
+
+    std::optional<Eigen::Vector2d> projectPoint(
+        const Eigen::Matrix3d &K,
+        const Eigen::Matrix3d &R_world_to_camera,
+        const Eigen::Vector3d &t_world_to_camera,
+        const Eigen::Vector3d &point_world)
+    {
+        const Eigen::Vector3d point_camera =
+            R_world_to_camera * point_world + t_world_to_camera;
+
+        if (!point_camera.allFinite() || point_camera.z() <= 1e-12)
+            return std::nullopt;
+
+        const Eigen::Vector3d pixel_homogeneous = K * point_camera;
+
+        if (!pixel_homogeneous.allFinite() ||
+            std::abs(pixel_homogeneous.z()) <= 1e-12)
+            return std::nullopt;
+
+        return pixel_homogeneous.hnormalized();
     }
 }
 

@@ -6,7 +6,7 @@
 
 namespace Math
 {
-    inline Eigen::Matrix3d skew(Eigen::Vector3d &v)
+    inline Eigen::Matrix3d skew(const Eigen::Vector3d &v)
     {
         Eigen::Matrix3d m;
         m << 0.0f, -v.z(), v.y(),
