@@ -137,10 +137,10 @@ namespace io
             Eigen::Affine3f parent_to_world)
         {
             const std::uint32_t node_idx =
-                static_cast<std::uint32_t>(scene_data.scene_nodes.size());
-            scene_data.scene_nodes.emplace_back();
+                static_cast<std::uint32_t>(scene_data.nodes.size());
+            scene_data.nodes.emplace_back();
 
-            SceneNode &node = scene_data.scene_nodes[node_idx];
+            SceneNode &node = scene_data.nodes[node_idx];
             node.local_to_parent =
                 aiMatrix4ToEigen(ai_node.mTransformation);
             node.local_to_world =
@@ -166,7 +166,7 @@ namespace io
                     node_to_world);
 
                 // Recursion may reallocate scene_nodes.
-                scene_data.scene_nodes[node_idx].child_idx.push_back(
+                scene_data.nodes[node_idx].child_idx.push_back(
                     child_idx);
             }
 

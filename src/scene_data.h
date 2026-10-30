@@ -26,7 +26,7 @@ struct SceneNode
 struct SceneData
 {
     std::uint32_t root_idx = 0;
-    std::vector<SceneNode> scene_nodes;
+    std::vector<SceneNode> nodes;
     std::vector<MeshPrimitive> mesh;
 };
 

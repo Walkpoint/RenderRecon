@@ -26,26 +26,6 @@ namespace
         Eigen::Vector3d t_world_to_camera;
     };
 
-    Image makeImage(int width, int height, const Eigen::Vector3f &background)
-    {
-        Image image;
-        image.w = width;
-        image.h = height;
-        image.channels = 3;
-        image.data.resize(
-            static_cast<std::size_t>(width) * height * image.channels);
-
-        for (int y = 0; y < height; ++y)
-        {
-            for (int x = 0; x < width; ++x)
-            {
-                image.at(x, y, 0) = background.x();
-                image.at(x, y, 1) = background.y();
-                image.at(x, y, 2) = background.z();
-            }
-        }
-        return image;
-    }
 
     void drawSplat(
         Image &image,

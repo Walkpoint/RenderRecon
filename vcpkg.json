@@ -3,6 +3,15 @@
     "version-string": "0.1.0",
     "dependencies": [
         "eigen3",
-        "assimp"
+        "assimp",
+        "glfw3",
+        "glm",
+        {
+            "name": "imgui",
+            "features": [
+                "glfw-binding",
+                "opengl3-binding"
+            ]
+        }
     ]
 }
