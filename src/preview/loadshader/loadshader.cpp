@@ -1,4 +1,4 @@
-#include "preview/shader/shader.h"
+#include "preview/loadshader/loadshader.h"
 
 #include <glm/gtc/type_ptr.hpp>
 
@@ -16,7 +16,7 @@ namespace Preview
             std::ifstream input(path);
             if (!input)
                 throw std::runtime_error(
-                    "Shader: failed to open '" + path + "'");
+                    "ShaderProgram: failed to open '" + path + "'");
 
             std::ostringstream contents;
             contents << input.rdbuf();
@@ -42,13 +42,14 @@ namespace Preview
                     log);
                 glDeleteShader(shader);
                 throw std::runtime_error(
-                    std::string("Shader: compilation failed: ") + log);
+                    std::string(
+                        "ShaderProgram: compilation failed: ") + log);
             }
             return shader;
         }
     }
 
-    Shader::Shader(
+    ShaderProgram::ShaderProgram(
         const std::string &vertex_path,
         const std::string &fragment_path)
     {
@@ -79,22 +80,25 @@ namespace Preview
             glDeleteProgram(id_);
             id_ = 0;
             throw std::runtime_error(
-                std::string("Shader: linking failed: ") + log);
+                std::string(
+                    "ShaderProgram: linking failed: ") + log);
         }
     }
 
-    Shader::~Shader()
+    ShaderProgram::~ShaderProgram()
     {
         if (id_ != 0)
             glDeleteProgram(id_);
     }
 
-    Shader::Shader(Shader &&other) noexcept
+    ShaderProgram::ShaderProgram(
+        ShaderProgram &&other) noexcept
         : id_(std::exchange(other.id_, 0))
     {
     }
 
-    Shader &Shader::operator=(Shader &&other) noexcept
+    ShaderProgram &ShaderProgram::operator=(
+        ShaderProgram &&other) noexcept
     {
         if (this != &other)
         {
@@ -105,12 +109,12 @@ namespace Preview
         return *this;
     }
 
-    void Shader::use() const
+    void ShaderProgram::use() const
     {
         glUseProgram(id_);
     }
 
-    void Shader::setFloat(
+    void ShaderProgram::setFloat(
         const std::string &name,
         float value) const
     {
@@ -119,7 +123,7 @@ namespace Preview
             value);
     }
 
-    void Shader::setMat4(
+    void ShaderProgram::setMat4(
         const std::string &name,
         const glm::mat4 &value) const
     {

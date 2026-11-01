@@ -1,5 +1,5 @@
-#ifndef PREVIEW_SHADER_H
-#define PREVIEW_SHADER_H
+#ifndef PREVIEW_LOADSHADER_H
+#define PREVIEW_LOADSHADER_H
 
 #include <glad/glad.h>
 
@@ -9,19 +9,19 @@
 
 namespace Preview
 {
-    class Shader
+    class ShaderProgram
     {
     public:
-        Shader(
+        ShaderProgram(
             const std::string &vertex_path,
             const std::string &fragment_path);
-        ~Shader();
+        ~ShaderProgram();
 
-        Shader(const Shader &) = delete;
-        Shader &operator=(const Shader &) = delete;
+        ShaderProgram(const ShaderProgram &) = delete;
+        ShaderProgram &operator=(const ShaderProgram &) = delete;
 
-        Shader(Shader &&other) noexcept;
-        Shader &operator=(Shader &&other) noexcept;
+        ShaderProgram(ShaderProgram &&other) noexcept;
+        ShaderProgram &operator=(ShaderProgram &&other) noexcept;
 
         void use() const;
         void setFloat(const std::string &name, float value) const;

@@ -5,14 +5,16 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
-#include <algorithm>
-#include <cmath>
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
+#include <vector>
 
-#include "preview/camera/orbit_camera.h"
-#include "preview/shader/shader.h"
+#include "io/gltfloader.h"
+
+#include "preview/input/input.h"
+#include "preview/loadshader/loadshader.h"
+#include "preview/mesh/meshbuffer.h"
 
 namespace Preview
 {
@@ -21,21 +23,6 @@ namespace Preview
         constexpr int kWindowWidth = 1280;
         constexpr int kWindowHeight = 720;
 
-        struct PreviewState
-        {
-            OrbitCamera camera;
-            bool dragging = false;
-            bool has_last_cursor = false;
-            double last_cursor_x = 0.0;
-            double last_cursor_y = 0.0;
-        };
-
-        PreviewState *stateFrom(GLFWwindow *window)
-        {
-            return static_cast<PreviewState *>(
-                glfwGetWindowUserPointer(window));
-        }
-
         void framebufferSizeCallback(
             GLFWwindow *,
             int width,
@@ -43,80 +30,13 @@ namespace Preview
         {
             glViewport(0, 0, width, height);
         }
-
-        void mouseButtonCallback(
-            GLFWwindow *window,
-            int button,
-            int action,
-            int)
-        {
-            if (button != GLFW_MOUSE_BUTTON_LEFT)
-                return;
-
-            PreviewState *state = stateFrom(window);
-            state->dragging = action == GLFW_PRESS;
-            state->has_last_cursor = false;
-        }
-
-        void cursorPositionCallback(
-            GLFWwindow *window,
-            double x,
-            double y)
-        {
-            PreviewState *state = stateFrom(window);
-            if (!state->dragging)
-                return;
-
-            if (!state->has_last_cursor)
-            {
-                state->last_cursor_x = x;
-                state->last_cursor_y = y;
-                state->has_last_cursor = true;
-                return;
-            }
-
-            const float delta_x =
-                static_cast<float>(x - state->last_cursor_x);
-            const float delta_y =
-                static_cast<float>(y - state->last_cursor_y);
-            state->last_cursor_x = x;
-            state->last_cursor_y = y;
-
-            state->camera.processMouseMovement(delta_x, delta_y);
-        }
-
-        void scrollCallback(
-            GLFWwindow *window,
-            double,
-            double y_offset)
-        {
-            stateFrom(window)->camera.processScroll(
-                static_cast<float>(y_offset));
-        }
-
-        void keyCallback(
-            GLFWwindow *window,
-            int key,
-            int,
-            int action,
-            int)
-        {
-            if (action != GLFW_PRESS)
-                return;
-
-            if (key == GLFW_KEY_ESCAPE)
-                glfwSetWindowShouldClose(window, GLFW_TRUE);
-            else if (key == GLFW_KEY_R)
-                stateFrom(window)->camera.reset();
-        }
     }
 
     int run(const std::filesystem::path &executable_path)
     {
-        glfwSetErrorCallback([](int code, const char *description) {
-            std::cerr << "GLFW error " << code << ": "
-                      << description << '\n';
-        });
+        glfwSetErrorCallback([](int code, const char *description)
+                             { std::cerr << "GLFW error " << code << ": "
+                                         << description << '\n'; });
 
         if (glfwInit() != GLFW_TRUE)
             throw std::runtime_error(
@@ -129,7 +49,8 @@ namespace Preview
         GLFWwindow *window = glfwCreateWindow(
             kWindowWidth,
             kWindowHeight,
-            "RenderRecon Preview",
+            "RenderRecon Preview | RMB look | WASD move | Q/E down/up | "
+            "Shift boost | Wheel speed | R reset",
             nullptr,
             nullptr);
         if (!window)
@@ -152,31 +73,49 @@ namespace Preview
                 "Preview::run: gladLoadGLLoader failed");
         }
 
-        PreviewState state;
-        glfwSetWindowUserPointer(window, &state);
+        PreviewInputState state;
         glfwSetFramebufferSizeCallback(
             window,
             framebufferSizeCallback);
-        glfwSetMouseButtonCallback(window, mouseButtonCallback);
-        glfwSetCursorPosCallback(window, cursorPositionCallback);
-        glfwSetScrollCallback(window, scrollCallback);
-        glfwSetKeyCallback(window, keyCallback);
+        installInputCallbacks(window, state);
 
         glEnable(GL_DEPTH_TEST);
+        glDisable(GL_CULL_FACE);
 
         {
             const std::filesystem::path shader_directory =
                 std::filesystem::absolute(executable_path)
                     .parent_path() /
-                "preview" / "shaders";
+                "preview" / "mesh";
 
-            Shader point_shader(
-                (shader_directory / "point_cloud.vert").string(),
-                (shader_directory / "point_cloud.frag").string());
+            ShaderProgram mesh_shader(
+                (shader_directory / "mesh.vert").string(),
+                (shader_directory / "mesh.frag").string());
 
+            const SceneData scene = io::readGLTF("suzanne.glb");
+
+            std::vector<MeshInstanceBatchData> mesh_instance = buildMeshInstanceBatchesFromSceneData(scene);
+
+            std::vector<GpuInstancedMesh> gpu_meshes;
+            gpu_meshes.reserve(mesh_instance.size());
+
+            for (std::uint32_t i = 0; i < mesh_instance.size(); i++)
+            {
+                gpu_meshes.emplace_back(
+                    scene.mesh[mesh_instance[i].mesh_idx],
+                    mesh_instance[i].instances);
+            }
+
+            double previous_time = glfwGetTime();
             while (!glfwWindowShouldClose(window))
             {
                 glfwPollEvents();
+
+                const double current_time = glfwGetTime();
+                const float delta_time =
+                    static_cast<float>(current_time - previous_time);
+                previous_time = current_time;
+                processInput(window, state, delta_time);
 
                 int framebuffer_width = 0;
                 int framebuffer_height = 0;
@@ -206,13 +145,22 @@ namespace Preview
                 const glm::mat4 view_projection =
                     projection * state.camera.viewMatrix();
 
-                point_shader.use();
-                point_shader.setMat4(
+                mesh_shader.use();
+                mesh_shader.setMat4(
                     "view_projection",
                     view_projection);
-                point_shader.setFloat("point_size", 3.0f);
 
-                // Upload point data and issue the draw call here.
+                // write by codex
+                // Temporary wireframe mode until lighting and materials exist.
+                glPolygonMode(GL_FRONT_AND_BACK, GL_LINE);
+                glLineWidth(1.0f);
+
+                for (const GpuInstancedMesh &gpu_mesh : gpu_meshes)
+                    gpu_mesh.draw();
+
+                // write by codex
+                // Restore fill mode so later draw passes are not wireframe.
+                glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
 
                 glfwSwapBuffers(window);
             }

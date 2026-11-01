@@ -78,10 +78,15 @@ add_executable(GLTFPreview
     src/preview/main.cpp
     src/preview/application.h
     src/preview/application.cpp
-    src/preview/camera/orbit_camera.h
-    src/preview/camera/orbit_camera.cpp
-    src/preview/shader/shader.h
-    src/preview/shader/shader.cpp
+    src/io/gltfloader.cpp
+    src/preview/camera/freecamera.h
+    src/preview/camera/freecamera.cpp
+    src/preview/input/input.h
+    src/preview/input/input.cpp
+    src/preview/loadshader/loadshader.h
+    src/preview/loadshader/loadshader.cpp
+    src/preview/mesh/meshbuffer.h
+    src/preview/mesh/meshbuffer.cpp
 )
 
 target_link_libraries(GLTFPreview PRIVATE
@@ -90,6 +95,8 @@ target_link_libraries(GLTFPreview PRIVATE
     glm::glm
     imgui::imgui
     OpenGL::GL
+    Eigen3::Eigen
+    assimp::assimp
 )
 
 target_include_directories(GLTFPreview PRIVATE
@@ -98,8 +105,16 @@ target_include_directories(GLTFPreview PRIVATE
 
 add_custom_command(TARGET GLTFPreview POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/preview/shaders"
-        "$<TARGET_FILE_DIR:GLTFPreview>/preview/shaders"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/preview/loadshader"
+        "$<TARGET_FILE_DIR:GLTFPreview>/preview/loadshader"
+    COMMAND ${CMAKE_COMMAND} -E make_directory
+        "$<TARGET_FILE_DIR:GLTFPreview>/preview/mesh"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/preview/mesh/mesh.vert"
+        "$<TARGET_FILE_DIR:GLTFPreview>/preview/mesh/mesh.vert"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/preview/mesh/mesh.frag"
+        "$<TARGET_FILE_DIR:GLTFPreview>/preview/mesh/mesh.frag"
     COMMENT "Copying shaders to the GLTFPreview runtime directory")
 
 set_target_properties(GLTFPreview PROPERTIES
