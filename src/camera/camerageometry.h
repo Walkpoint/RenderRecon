@@ -1,30 +1,19 @@
-#ifndef CAMERA_H
-#define CAMERA_H
+#ifndef CAMERA_CAMERAGEOMETRY_H
+#define CAMERA_CAMERAGEOMETRY_H
 
 #include <cmath>
 #include <limits>
 #include <optional>
 #include <stdexcept>
 
-#include "ray.h"
-#include <Eigen/stdVector>
 #include <Eigen/Dense>
+
+#include "camera/cameraintrinsics.h"
+#include "camera/cameratypes.h"
+#include "ray.h"
 
 namespace Camera
 {
-    // Camera coordinates follow OpenCV/COLMAP: +X right, +Y down, +Z forward.
-    // They are right-handed. Pixel coordinates start at the image top-left,
-    // with U right and V down; the center of pixel (x, y) is (x + 0.5, y + 0.5).
-    //
-    // CameraView stores a world-to-camera transform:
-    //     x_camera = R_world_to_camera * x_world + t_world_to_camera
-    // and points with Z_camera > 0 lie in front of the camera. Consequently,
-    // P = K [R | t] maps homogeneous world points to homogeneous pixels.
-    //
-    // This namespace only defines the existing MVG camera and pinhole projection.
-    // It does not define world axes, Euler angles, quaternions, graphics view
-    // matrices, clip space, or NDC.
-
     constexpr float kParallelSinEpsilon = 1e-9f;
 
     // up_world is the world-space direction that should appear up in the image.
@@ -55,48 +44,6 @@ namespace Camera
         R_world_to_camera.row(2) = forward_axis_world.transpose();
         return R_world_to_camera;
     }
-
-    inline Eigen::Matrix3f makeIntrinsicMatrix(
-        float fx,
-        float fy,
-        float cx,
-        float cy,
-        float skew = 0.0f)
-    {
-        if (fx <= 0.0f || fy <= 0.0f)
-            throw std::invalid_argument(
-                "makeIntrinsicMatrix: focal lengths must be positive");
-
-        Eigen::Matrix3f K;
-        K.row(0) = Eigen::RowVector3f(fx, skew, cx);
-        K.row(1) = Eigen::RowVector3f(0.0f, fy, cy);
-        K.row(2) = Eigen::RowVector3f(0.0f, 0.0f, 1.0f);
-        return K;
-    }
-
-    struct CameraView
-    {
-        // x_camera = R_world_to_camera * x_world + t_world_to_camera.
-        Eigen::Matrix3f K;
-        Eigen::Matrix3f R_world_to_camera;
-        Eigen::Vector3f t_world_to_camera;
-
-        CameraView(
-            const Eigen::Matrix3f &K_,
-            const Eigen::Matrix3f &R_world_to_camera_,
-            const Eigen::Vector3f &t_world_to_camera_)
-            : K(K_),
-              R_world_to_camera(R_world_to_camera_),
-              t_world_to_camera(t_world_to_camera_)
-        {
-        }
-
-        Eigen::Vector3f cameraCenter() const
-        {
-            return -R_world_to_camera.transpose() *
-                   t_world_to_camera;
-        }
-    };
 
     inline Eigen::Matrix<float, 3, 4> makeProjectionMatrix(
         const CameraView &camera)
@@ -133,7 +80,8 @@ namespace Camera
         return Ray{camera.cameraCenter(), direction_world};
     }
 
-    std::optional<Eigen::Vector2d> projectPoint(
+    // write by codex
+    inline std::optional<Eigen::Vector2d> projectPoint(
         const Eigen::Matrix3d &K,
         const Eigen::Matrix3d &R_world_to_camera,
         const Eigen::Vector3d &t_world_to_camera,
@@ -152,6 +100,14 @@ namespace Camera
             return std::nullopt;
 
         return pixel_homogeneous.hnormalized();
+    }
+
+    inline CameraView cameraViewFromSceneCamera(const SceneCamera &scene_camera)
+    {
+        CameraView camera_view(makeIntrinsicMatrixFromCameraIntrinsics(scene_camera.cameraintrinsics),
+                               scene_camera.R_world_to_camera,
+                               scene_camera.t_world_to_camera);
+        return camera_view;
     }
 }
 

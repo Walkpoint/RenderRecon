@@ -4,7 +4,7 @@
 
 #include <Eigen/Dense>
 
-#include "camera.h"
+#include "camera/camerageometry.h"
 #include "random.h"
 #include "sphere.h"
 #include "core/image.h"

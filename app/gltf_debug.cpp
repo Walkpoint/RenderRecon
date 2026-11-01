@@ -16,7 +16,7 @@
 #include "io/ppm.h"
 #include "core/image.h"
 #include "point_splat.h"
-#include "camera.h"
+#include "camera/camerageometry.h"
 #include "random.h"
 
 int main()

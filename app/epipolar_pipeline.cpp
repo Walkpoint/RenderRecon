@@ -2,7 +2,7 @@
 #include <Eigen/Dense>
 #include "parallax/epipolar.h"
 #include "parallax/triangulation.h"
-#include "camera.h"
+#include "camera/camerageometry.h"
 #include "core/image.h"
 #include "io/ppm.h"
 #include "random.h"

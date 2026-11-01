@@ -30,7 +30,9 @@ target_include_directories(glad PUBLIC
 
 add_executable(RenderRecon src/main.cpp
     src/ray.h
-    src/camera.h
+    src/camera/camerageometry.h
+    src/camera/cameraintrinsics.h
+    src/camera/cameratypes.h
     src/sphere.h
     src/io/ppm.h
     src/io/gltfloader.h
@@ -79,6 +81,7 @@ add_executable(GLTFPreview
     src/preview/application.h
     src/preview/application.cpp
     src/io/gltfloader.cpp
+    src/camera/cameratypes.h
     src/preview/camera/freecamera.h
     src/preview/camera/freecamera.cpp
     src/preview/input/input.h
