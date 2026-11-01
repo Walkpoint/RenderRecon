@@ -14,6 +14,22 @@ namespace Preview
                 glfwGetWindowUserPointer(window));
         }
 
+        // write by codex
+        bool canControlFreeCamera(const PreviewInputState &state)
+        {
+            return state.view_mode == PreviewViewMode::FreeCamera;
+        }
+
+        // write by codex
+        void releaseFreeCameraLook(
+            GLFWwindow *window,
+            PreviewInputState &state)
+        {
+            state.looking = false;
+            state.has_last_cursor = false;
+            glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
+        }
+
         void mouseButtonCallback(
             GLFWwindow *window,
             int button,
@@ -24,6 +40,12 @@ namespace Preview
                 return;
 
             PreviewInputState *state = stateFrom(window);
+            if (!canControlFreeCamera(*state))
+            {
+                releaseFreeCameraLook(window, *state);
+                return;
+            }
+
             state->looking = action == GLFW_PRESS;
             state->has_last_cursor = false;
 
@@ -41,6 +63,12 @@ namespace Preview
             double y)
         {
             PreviewInputState *state = stateFrom(window);
+            if (!canControlFreeCamera(*state))
+            {
+                releaseFreeCameraLook(window, *state);
+                return;
+            }
+
             if (!state->looking)
                 return;
 
@@ -67,7 +95,11 @@ namespace Preview
             double,
             double y_offset)
         {
-            stateFrom(window)->camera.processScroll(
+            PreviewInputState *state = stateFrom(window);
+            if (!canControlFreeCamera(*state))
+                return;
+
+            state->camera.processScroll(
                 static_cast<float>(y_offset));
         }
 
@@ -82,9 +114,17 @@ namespace Preview
                 return;
 
             if (key == GLFW_KEY_ESCAPE)
+            {
                 glfwSetWindowShouldClose(window, GLFW_TRUE);
-            else if (key == GLFW_KEY_R)
-                stateFrom(window)->camera.reset();
+                return;
+            }
+
+            PreviewInputState *state = stateFrom(window);
+            if (!canControlFreeCamera(*state))
+                return;
+
+            if (key == GLFW_KEY_R)
+                state->camera.reset();
         }
     }
 
@@ -105,6 +145,9 @@ namespace Preview
         PreviewInputState &state,
         float delta_time)
     {
+        if (!canControlFreeCamera(state))
+            return;
+
         float forward_axis = 0.0f;
         if (glfwGetKey(window, GLFW_KEY_W) == GLFW_PRESS)
             forward_axis += 1.0f;

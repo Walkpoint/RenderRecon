@@ -5,16 +5,20 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <cmath>
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
 #include <vector>
 
+#include "camera/camerageometry.h"
 #include "io/gltfloader.h"
 
+#include "preview/camera/previewcameraview.h"
 #include "preview/input/input.h"
 #include "preview/loadshader/loadshader.h"
 #include "preview/mesh/meshbuffer.h"
+#include "preview/previewstate.h"
 
 namespace Preview
 {
@@ -73,7 +77,55 @@ namespace Preview
                 "Preview::run: gladLoadGLLoader failed");
         }
 
-        PreviewInputState state;
+        // write by codex
+        // The scene camera initially matches the FreeCamera view direction.
+        constexpr float kSceneCameraVerticalFovDegrees = 45.0f;
+
+        const float scene_camera_focal_length_px =
+            static_cast<float>(kWindowHeight) * 0.5f /
+            std::tan(
+                glm::radians(kSceneCameraVerticalFovDegrees) * 0.5f);
+
+        const Camera::CameraIntrinsics scene_camera_intrinsics{
+            kWindowWidth,
+            kWindowHeight,
+            scene_camera_focal_length_px,
+            scene_camera_focal_length_px,
+            static_cast<float>(kWindowWidth) * 0.5f,
+            static_cast<float>(kWindowHeight) * 0.5f,
+            0.0f};
+
+        const Eigen::Vector3f scene_camera_center_world{
+            0.0f, 0.0f, 5.0f};
+        const Eigen::Vector3f scene_camera_target_world{
+            0.0f, 0.0f, 0.0f};
+        const Eigen::Vector3f scene_camera_up_world{
+            0.0f, 1.0f, 0.0f};
+        const Eigen::Matrix3f scene_camera_R_world_to_camera =
+            Camera::makeWorldToCameraLookAt(
+                scene_camera_target_world - scene_camera_center_world,
+                scene_camera_up_world);
+
+        const Camera::SceneCamera scene_camera{
+            scene_camera_intrinsics,
+            scene_camera_R_world_to_camera,
+            -scene_camera_R_world_to_camera *
+                scene_camera_center_world};
+
+        const PreviewCameraView preview_camera =
+            makePreviewCameraViewFromSceneCamera(scene_camera);
+
+        std::vector<PreviewCameraView> preview_camera_list;
+        preview_camera_list.emplace_back(preview_camera);
+
+        FreeCamera free_camera;
+
+        PreviewState preview_state(free_camera);
+        // write by codex
+        // Start with the authored scene camera and its native image size.
+        preview_state.view_mode = PreviewViewMode::SceneCamera;
+
+        PreviewInputState state(free_camera, preview_state.view_mode);
         glfwSetFramebufferSizeCallback(
             window,
             framebufferSizeCallback);
@@ -94,7 +146,8 @@ namespace Preview
 
             const SceneData scene = io::readGLTF("suzanne.glb");
 
-            std::vector<MeshInstanceBatchData> mesh_instance = buildMeshInstanceBatchesFromSceneData(scene);
+            std::vector<MeshInstanceBatchData>
+                mesh_instance = buildMeshInstanceBatchesFromSceneData(scene);
 
             std::vector<GpuInstancedMesh> gpu_meshes;
             gpu_meshes.reserve(mesh_instance.size());
@@ -136,14 +189,28 @@ namespace Preview
                     GL_COLOR_BUFFER_BIT |
                     GL_DEPTH_BUFFER_BIT);
 
-                const glm::mat4 projection = glm::perspective(
-                    glm::radians(45.0f),
-                    static_cast<float>(framebuffer_width) /
-                        static_cast<float>(framebuffer_height),
-                    0.01f,
-                    1000.0f);
-                const glm::mat4 view_projection =
-                    projection * state.camera.viewMatrix();
+                glm::mat4 view_projection = glm::mat4(1.0f);
+
+                if (preview_state.view_mode == PreviewViewMode::FreeCamera)
+                {
+                    const glm::mat4 projection = glm::perspective(
+                        glm::radians(45.0f),
+                        static_cast<float>(framebuffer_width) /
+                            static_cast<float>(framebuffer_height),
+                        0.01f,
+                        1000.0f);
+
+                    view_projection = projection * preview_state.camera.viewMatrix();
+                }
+                else if (preview_state.view_mode ==
+                         PreviewViewMode::SceneCamera)
+                {
+                    const PreviewCameraView &selected_camera =
+                        preview_camera_list[preview_state.selected_camera_idx];
+
+                    view_projection =
+                        selected_camera.projection * selected_camera.view;
+                }
 
                 mesh_shader.use();
                 mesh_shader.setMat4(

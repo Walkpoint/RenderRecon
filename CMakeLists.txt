@@ -84,12 +84,17 @@ add_executable(GLTFPreview
     src/camera/cameratypes.h
     src/preview/camera/freecamera.h
     src/preview/camera/freecamera.cpp
+    src/preview/camera/previewcameraview.h
+    src/preview/camera/previewcameraview.cpp
     src/preview/input/input.h
     src/preview/input/input.cpp
     src/preview/loadshader/loadshader.h
     src/preview/loadshader/loadshader.cpp
     src/preview/mesh/meshbuffer.h
     src/preview/mesh/meshbuffer.cpp
+    src/preview/previewstate.h
+    src/preview/rendertarget/previewrendertarget.h
+    src/preview/rendertarget/previewrendertarget.cpp
 )
 
 target_link_libraries(GLTFPreview PRIVATE

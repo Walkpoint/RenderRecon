@@ -3,17 +3,26 @@
 
 #include <GLFW/glfw3.h>
 
-#include "preview/camera/freecamera.h"
+#include "preview/previewstate.h"
 
 namespace Preview
 {
     struct PreviewInputState
     {
-        FreeCamera camera;
+        FreeCamera &camera;
+        PreviewViewMode &view_mode;
         bool looking = false;
         bool has_last_cursor = false;
         double last_cursor_x = 0.0;
         double last_cursor_y = 0.0;
+
+        explicit PreviewInputState(
+            FreeCamera &free_camera,
+            PreviewViewMode &preview_view_mode)
+            : camera(free_camera),
+              view_mode(preview_view_mode)
+        {
+        }
     };
 
     void installInputCallbacks(
