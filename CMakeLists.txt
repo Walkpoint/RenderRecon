@@ -93,8 +93,6 @@ add_executable(GLTFPreview
     src/preview/mesh/meshbuffer.h
     src/preview/mesh/meshbuffer.cpp
     src/preview/previewstate.h
-    src/preview/rendertarget/previewrendertarget.h
-    src/preview/rendertarget/previewrendertarget.cpp
 )
 
 target_link_libraries(GLTFPreview PRIVATE

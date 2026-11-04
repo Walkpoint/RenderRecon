@@ -9,18 +9,14 @@ namespace Preview
 {
     struct PreviewInputState
     {
-        FreeCamera &camera;
-        PreviewViewMode &view_mode;
+        PreviewState &preview_state;
         bool looking = false;
         bool has_last_cursor = false;
         double last_cursor_x = 0.0;
         double last_cursor_y = 0.0;
 
         explicit PreviewInputState(
-            FreeCamera &free_camera,
-            PreviewViewMode &preview_view_mode)
-            : camera(free_camera),
-              view_mode(preview_view_mode)
+            PreviewState &preview_state_) : preview_state(preview_state_)
         {
         }
     };

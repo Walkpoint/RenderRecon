@@ -5,6 +5,7 @@
 
 #include <glm/gtc/matrix_transform.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <iostream>
@@ -27,12 +28,140 @@ namespace Preview
         constexpr int kWindowWidth = 1280;
         constexpr int kWindowHeight = 720;
 
-        void framebufferSizeCallback(
-            GLFWwindow *,
-            int width,
-            int height)
+        // write by codex
+        struct PreviewViewportRect
         {
-            glViewport(0, 0, width, height);
+            int x;
+            int y;
+            int width;
+            int height;
+        };
+
+        // write by codex
+        PreviewViewportRect makeFullFramebufferViewport(
+            int framebuffer_width,
+            int framebuffer_height)
+        {
+            if (framebuffer_width <= 0 ||
+                framebuffer_height <= 0)
+            {
+                throw std::invalid_argument(
+                    "makeFullFramebufferViewport: "
+                    "framebuffer dimensions must be positive");
+            }
+
+            return {
+                0,
+                0,
+                framebuffer_width,
+                framebuffer_height};
+        }
+
+        // write by codex
+        PreviewViewportRect makeAspectFitViewport(
+            int framebuffer_width,
+            int framebuffer_height,
+            int image_width,
+            int image_height)
+        {
+            if (framebuffer_width <= 0 ||
+                framebuffer_height <= 0)
+            {
+                throw std::invalid_argument(
+                    "makeAspectFitViewport: "
+                    "framebuffer dimensions must be positive");
+            }
+            if (image_width <= 0 || image_height <= 0)
+            {
+                throw std::invalid_argument(
+                    "makeAspectFitViewport: "
+                    "image dimensions must be positive");
+            }
+
+            const double framebuffer_aspect =
+                static_cast<double>(framebuffer_width) /
+                static_cast<double>(framebuffer_height);
+            const double image_aspect =
+                static_cast<double>(image_width) /
+                static_cast<double>(image_height);
+
+            int viewport_width = framebuffer_width;
+            int viewport_height = framebuffer_height;
+
+            if (framebuffer_aspect > image_aspect)
+            {
+                viewport_width = std::max(
+                    1,
+                    static_cast<int>(std::lround(
+                        static_cast<double>(viewport_height) *
+                        image_aspect)));
+            }
+            else
+            {
+                viewport_height = std::max(
+                    1,
+                    static_cast<int>(std::lround(
+                        static_cast<double>(viewport_width) /
+                        image_aspect)));
+            }
+
+            return {
+                (framebuffer_width - viewport_width) / 2,
+                (framebuffer_height - viewport_height) / 2,
+                viewport_width,
+                viewport_height};
+        }
+
+        // write by codex
+        PreviewRenderView makeFreeCameraRenderView(
+            const FreeCamera &camera,
+            float vertical_fov_radians,
+            int framebuffer_width,
+            int framebuffer_height,
+            float near_plane,
+            float far_plane)
+        {
+            const PreviewViewportRect viewport =
+                makeFullFramebufferViewport(
+                    framebuffer_width,
+                    framebuffer_height);
+            const glm::mat4 projection = glm::perspective(
+                vertical_fov_radians,
+                static_cast<float>(framebuffer_width) /
+                    static_cast<float>(framebuffer_height),
+                near_plane,
+                far_plane);
+
+            PreviewRenderView result;
+            result.view = camera.viewMatrix();
+            result.projection = projection;
+            result.viewport_x = viewport.x;
+            result.viewport_y = viewport.y;
+            result.viewport_width = viewport.width;
+            result.viewport_height = viewport.height;
+            return result;
+        }
+
+        // write by codex
+        PreviewRenderView makeSceneCameraRenderView(
+            const Camera::SceneCamera &scene_camera,
+            int framebuffer_width,
+            int framebuffer_height)
+        {
+            PreviewRenderView result =
+                makePreviewCameraViewFromSceneCamera(scene_camera);
+            const PreviewViewportRect viewport =
+                makeAspectFitViewport(
+                    framebuffer_width,
+                    framebuffer_height,
+                    result.viewport_width,
+                    result.viewport_height);
+
+            result.viewport_x = viewport.x;
+            result.viewport_y = viewport.y;
+            result.viewport_width = viewport.width;
+            result.viewport_height = viewport.height;
+            return result;
         }
     }
 
@@ -80,6 +209,9 @@ namespace Preview
         // write by codex
         // The scene camera initially matches the FreeCamera view direction.
         constexpr float kSceneCameraVerticalFovDegrees = 45.0f;
+        constexpr float kFreeCameraVerticalFovDegrees = 45.0f;
+        constexpr float kNearPlane = 0.01f;
+        constexpr float kFarPlane = 1000.0f;
 
         const float scene_camera_focal_length_px =
             static_cast<float>(kWindowHeight) * 0.5f /
@@ -112,12 +244,6 @@ namespace Preview
             -scene_camera_R_world_to_camera *
                 scene_camera_center_world};
 
-        const PreviewCameraView preview_camera =
-            makePreviewCameraViewFromSceneCamera(scene_camera);
-
-        std::vector<PreviewCameraView> preview_camera_list;
-        preview_camera_list.emplace_back(preview_camera);
-
         FreeCamera free_camera;
 
         PreviewState preview_state(free_camera);
@@ -125,10 +251,8 @@ namespace Preview
         // Start with the authored scene camera and its native image size.
         preview_state.view_mode = PreviewViewMode::SceneCamera;
 
-        PreviewInputState state(free_camera, preview_state.view_mode);
-        glfwSetFramebufferSizeCallback(
-            window,
-            framebufferSizeCallback);
+        PreviewInputState state(preview_state);
+
         installInputCallbacks(window, state);
 
         glEnable(GL_DEPTH_TEST);
@@ -179,43 +303,47 @@ namespace Preview
                 if (framebuffer_width <= 0 || framebuffer_height <= 0)
                     continue;
 
-                glViewport(
-                    0,
-                    0,
-                    framebuffer_width,
-                    framebuffer_height);
                 glClearColor(0.94f, 0.90f, 0.78f, 1.0f);
                 glClear(
                     GL_COLOR_BUFFER_BIT |
                     GL_DEPTH_BUFFER_BIT);
 
-                glm::mat4 view_projection = glm::mat4(1.0f);
+                PreviewRenderView render_view;
 
                 if (preview_state.view_mode == PreviewViewMode::FreeCamera)
                 {
-                    const glm::mat4 projection = glm::perspective(
-                        glm::radians(45.0f),
-                        static_cast<float>(framebuffer_width) /
-                            static_cast<float>(framebuffer_height),
-                        0.01f,
-                        1000.0f);
-
-                    view_projection = projection * preview_state.camera.viewMatrix();
+                    render_view = makeFreeCameraRenderView(
+                        preview_state.camera,
+                        glm::radians(kFreeCameraVerticalFovDegrees),
+                        framebuffer_width,
+                        framebuffer_height,
+                        kNearPlane,
+                        kFarPlane);
                 }
                 else if (preview_state.view_mode ==
                          PreviewViewMode::SceneCamera)
                 {
-                    const PreviewCameraView &selected_camera =
-                        preview_camera_list[preview_state.selected_camera_idx];
-
-                    view_projection =
-                        selected_camera.projection * selected_camera.view;
+                    render_view = makeSceneCameraRenderView(
+                        scene_camera,
+                        framebuffer_width,
+                        framebuffer_height);
                 }
+                else
+                {
+                    throw std::runtime_error(
+                        "Preview::run: invalid preview view mode");
+                }
+
+                glViewport(
+                    render_view.viewport_x,
+                    render_view.viewport_y,
+                    render_view.viewport_width,
+                    render_view.viewport_height);
 
                 mesh_shader.use();
                 mesh_shader.setMat4(
                     "view_projection",
-                    view_projection);
+                    render_view.projection * render_view.view);
 
                 // write by codex
                 // Temporary wireframe mode until lighting and materials exist.

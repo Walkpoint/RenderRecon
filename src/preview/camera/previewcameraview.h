@@ -8,7 +8,8 @@
 
 namespace Preview
 {
-    struct PreviewCameraView
+    // 相机到渲染的中间状态
+    struct PreviewRenderView
     {
         glm::mat4 view;
         glm::mat4 projection;
@@ -30,7 +31,7 @@ namespace Preview
         float far_plane);
 
     // write by codex
-    PreviewCameraView makePreviewCameraViewFromSceneCamera(
+    PreviewRenderView makePreviewCameraViewFromSceneCamera(
         const Camera::SceneCamera &scene_camera);
 
 }

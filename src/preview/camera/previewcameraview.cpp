@@ -91,13 +91,13 @@ namespace Preview
     }
 
     // write by codex
-    PreviewCameraView makePreviewCameraViewFromSceneCamera(
+    PreviewRenderView makePreviewCameraViewFromSceneCamera(
         const Camera::SceneCamera &scene_camera)
     {
         constexpr float near_plane = 0.01f;
         constexpr float far_plane = 1000.0f;
 
-        PreviewCameraView result;
+        PreviewRenderView result;
         result.view = makeViewMatrixFromWorldToCamera(
             scene_camera.R_world_to_camera,
             scene_camera.t_world_to_camera);
@@ -105,8 +105,6 @@ namespace Preview
             scene_camera.cameraintrinsics,
             near_plane,
             far_plane);
-        result.viewport_x = 0;
-        result.viewport_y = 0;
         result.viewport_width =
             scene_camera.cameraintrinsics.image_width;
         result.viewport_height =

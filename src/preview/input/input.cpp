@@ -17,7 +17,8 @@ namespace Preview
         // write by codex
         bool canControlFreeCamera(const PreviewInputState &state)
         {
-            return state.view_mode == PreviewViewMode::FreeCamera;
+            return state.preview_state.view_mode ==
+                   PreviewViewMode::FreeCamera;
         }
 
         // write by codex
@@ -87,7 +88,9 @@ namespace Preview
             state->last_cursor_x = x;
             state->last_cursor_y = y;
 
-            state->camera.processMouseMovement(delta_x, delta_y);
+            state->preview_state.camera.processMouseMovement(
+                delta_x,
+                delta_y);
         }
 
         void scrollCallback(
@@ -99,7 +102,7 @@ namespace Preview
             if (!canControlFreeCamera(*state))
                 return;
 
-            state->camera.processScroll(
+            state->preview_state.camera.processScroll(
                 static_cast<float>(y_offset));
         }
 
@@ -120,11 +123,27 @@ namespace Preview
             }
 
             PreviewInputState *state = stateFrom(window);
+            if (key == GLFW_KEY_TAB)
+            {
+                if (canControlFreeCamera(*state))
+                {
+                    releaseFreeCameraLook(window, *state);
+                    state->preview_state.view_mode =
+                        PreviewViewMode::SceneCamera;
+                }
+                else
+                {
+                    state->preview_state.view_mode =
+                        PreviewViewMode::FreeCamera;
+                }
+                return;
+            }
+
             if (!canControlFreeCamera(*state))
                 return;
 
             if (key == GLFW_KEY_R)
-                state->camera.reset();
+                state->preview_state.camera.reset();
         }
     }
 
@@ -170,7 +189,7 @@ namespace Preview
             glfwGetKey(window, GLFW_KEY_LEFT_SHIFT) == GLFW_PRESS ||
             glfwGetKey(window, GLFW_KEY_RIGHT_SHIFT) == GLFW_PRESS;
 
-        state.camera.processKeyboard(
+        state.preview_state.camera.processKeyboard(
             forward_axis,
             right_axis,
             up_axis,
