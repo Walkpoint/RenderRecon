@@ -1,4 +1,4 @@
-#include "preview/camera/previewcameraview.h"
+#include "preview/camera/renderview.h"
 
 #include <cmath>
 #include <stdexcept>

@@ -10,6 +10,9 @@ namespace Preview
     struct PreviewInputState
     {
         PreviewState &preview_state;
+        // write by codex
+        bool gui_wants_mouse = false;
+        bool gui_wants_keyboard = false;
         bool looking = false;
         bool has_last_cursor = false;
         double last_cursor_x = 0.0;

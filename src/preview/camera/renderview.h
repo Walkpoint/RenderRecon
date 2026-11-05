@@ -1,5 +1,5 @@
-#ifndef PREVIEW_PREVIEWCAMERAVIEW_H
-#define PREVIEW_PREVIEWCAMERAVIEW_H
+#ifndef PREVIEW_RENDERVIEW_H
+#define PREVIEW_RENDERVIEW_H
 
 #include <Eigen/Dense>
 #include <glm/glm.hpp>

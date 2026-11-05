@@ -15,7 +15,7 @@ namespace Preview
         }
 
         // write by codex
-        bool canControlFreeCamera(const PreviewInputState &state)
+        bool isFreeCameraMode(const PreviewInputState &state)
         {
             return state.preview_state.view_mode ==
                    PreviewViewMode::FreeCamera;
@@ -41,7 +41,8 @@ namespace Preview
                 return;
 
             PreviewInputState *state = stateFrom(window);
-            if (!canControlFreeCamera(*state))
+            if (!isFreeCameraMode(*state) ||
+                state->gui_wants_mouse)
             {
                 releaseFreeCameraLook(window, *state);
                 return;
@@ -64,7 +65,8 @@ namespace Preview
             double y)
         {
             PreviewInputState *state = stateFrom(window);
-            if (!canControlFreeCamera(*state))
+            if (!isFreeCameraMode(*state) ||
+                state->gui_wants_mouse)
             {
                 releaseFreeCameraLook(window, *state);
                 return;
@@ -99,7 +101,8 @@ namespace Preview
             double y_offset)
         {
             PreviewInputState *state = stateFrom(window);
-            if (!canControlFreeCamera(*state))
+            if (!isFreeCameraMode(*state) ||
+                state->gui_wants_mouse)
                 return;
 
             state->preview_state.camera.processScroll(
@@ -123,9 +126,12 @@ namespace Preview
             }
 
             PreviewInputState *state = stateFrom(window);
+            if (state->gui_wants_keyboard)
+                return;
+
             if (key == GLFW_KEY_TAB)
             {
-                if (canControlFreeCamera(*state))
+                if (isFreeCameraMode(*state))
                 {
                     releaseFreeCameraLook(window, *state);
                     state->preview_state.view_mode =
@@ -139,7 +145,7 @@ namespace Preview
                 return;
             }
 
-            if (!canControlFreeCamera(*state))
+            if (!isFreeCameraMode(*state))
                 return;
 
             if (key == GLFW_KEY_R)
@@ -164,7 +170,11 @@ namespace Preview
         PreviewInputState &state,
         float delta_time)
     {
-        if (!canControlFreeCamera(state))
+        if (state.gui_wants_mouse && state.looking)
+            releaseFreeCameraLook(window, state);
+
+        if (!isFreeCameraMode(state) ||
+            state.gui_wants_keyboard)
             return;
 
         float forward_axis = 0.0f;

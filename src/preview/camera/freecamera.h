@@ -23,6 +23,14 @@ namespace Preview
 
         glm::mat4 viewMatrix() const;
 
+        // write by codex
+        glm::vec3 position() const;
+        glm::vec3 forward() const;
+        glm::vec3 up() const;
+        float yawRadians() const;
+        float pitchRadians() const;
+        float movementSpeed() const;
+
     private:
         glm::vec3 position_{0.0f, 0.0f, 5.0f};
         float yaw_ = 0.0f;

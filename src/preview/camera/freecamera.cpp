@@ -73,15 +73,53 @@ namespace Preview
     // write by codex
     glm::mat4 FreeCamera::viewMatrix() const
     {
+        return glm::lookAt(
+            position_,
+            position_ + forward(),
+            glm::vec3{0.0f, 1.0f, 0.0f});
+    }
+
+    // write by codex
+    glm::vec3 FreeCamera::position() const
+    {
+        return position_;
+    }
+
+    // write by codex
+    glm::vec3 FreeCamera::forward() const
+    {
         const float cos_pitch = std::cos(pitch_);
-        const glm::vec3 forward{
+        return {
             cos_pitch * std::sin(yaw_),
             std::sin(pitch_),
             -cos_pitch * std::cos(yaw_)};
+    }
 
-        return glm::lookAt(
-            position_,
-            position_ + forward,
-            glm::vec3{0.0f, 1.0f, 0.0f});
+    // write by codex
+    glm::vec3 FreeCamera::up() const
+    {
+        const glm::vec3 right{
+            std::cos(yaw_),
+            0.0f,
+            std::sin(yaw_)};
+        return glm::normalize(glm::cross(right, forward()));
+    }
+
+    // write by codex
+    float FreeCamera::yawRadians() const
+    {
+        return yaw_;
+    }
+
+    // write by codex
+    float FreeCamera::pitchRadians() const
+    {
+        return pitch_;
+    }
+
+    // write by codex
+    float FreeCamera::movementSpeed() const
+    {
+        return movement_speed_;
     }
 }
