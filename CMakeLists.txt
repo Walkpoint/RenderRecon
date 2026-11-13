@@ -21,6 +21,23 @@ find_package(glfw3 CONFIG REQUIRED)
 find_package(glm CONFIG REQUIRED)
 find_package(imgui CONFIG REQUIRED)
 find_package(OpenGL REQUIRED)
+find_package(CUDAToolkit REQUIRED)
+
+set(OPTIX_SDK_ROOT
+    "C:/ProgramData/NVIDIA Corporation/OptiX SDK 9.1.0"
+    CACHE PATH
+    "Path to the OptiX SDK root")
+
+find_path(OPTIX_INCLUDE_DIR
+    NAMES optix.h
+    PATHS "${OPTIX_SDK_ROOT}/include")
+
+if(NOT OPTIX_INCLUDE_DIR)
+    message(FATAL_ERROR
+        "OptiX headers were not found. Set OPTIX_SDK_ROOT to the OptiX SDK root.")
+endif()
+
+message(STATUS "OptiX include directory: ${OPTIX_INCLUDE_DIR}")
 
 add_library(glad STATIC
     third_party/glad/src/glad.c)
@@ -112,18 +129,46 @@ target_include_directories(GLTFPreview PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
 )
 
+add_executable(OptixRayTracer
+    src/optixrender/main.cu
+    src/optixrender/optixapplication.cuh
+    src/cudacheck.cuh
+    src/io/gltfloader.h
+    src/io/gltfloader.cpp
+    src/optixrender/vectormath.cuh
+    src/optixrender/host.cuh
+    src/optixrender/device.cuh
+)
+
+target_include_directories(OptixRayTracer PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${OPTIX_INCLUDE_DIR}"
+)
+
+target_link_libraries(OptixRayTracer PRIVATE
+    Eigen3::Eigen
+    assimp::assimp
+    CUDA::cudart
+    CUDA::cuda_driver
+)
+
+set_target_properties(OptixRayTracer PROPERTIES
+    CUDA_STANDARD 17
+    CUDA_STANDARD_REQUIRED ON
+)
+
 add_custom_command(TARGET GLTFPreview POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/preview/loadshader"
-        "$<TARGET_FILE_DIR:GLTFPreview>/preview/loadshader"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/preview/loadshader"
+    "$<TARGET_FILE_DIR:GLTFPreview>/preview/loadshader"
     COMMAND ${CMAKE_COMMAND} -E make_directory
-        "$<TARGET_FILE_DIR:GLTFPreview>/preview/mesh"
+    "$<TARGET_FILE_DIR:GLTFPreview>/preview/mesh"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/preview/mesh/mesh.vert"
-        "$<TARGET_FILE_DIR:GLTFPreview>/preview/mesh/mesh.vert"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/preview/mesh/mesh.vert"
+    "$<TARGET_FILE_DIR:GLTFPreview>/preview/mesh/mesh.vert"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${CMAKE_CURRENT_SOURCE_DIR}/src/preview/mesh/mesh.frag"
-        "$<TARGET_FILE_DIR:GLTFPreview>/preview/mesh/mesh.frag"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/preview/mesh/mesh.frag"
+    "$<TARGET_FILE_DIR:GLTFPreview>/preview/mesh/mesh.frag"
     COMMENT "Copying shaders to the GLTFPreview runtime directory")
 
 set_target_properties(GLTFPreview PROPERTIES
