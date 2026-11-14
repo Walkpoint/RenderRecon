@@ -16,23 +16,14 @@ namespace OptiXRender
         cuda::device_buffer<std::byte> d_indices_;
     };
 
-    bool hostBufferToDeviceBuffer(
-        cuda::device_buffer<std::byte> &d_buffer,
-        const std::vector<std::byte> &h_buffer,
-        cuda::stream_ref stream)
+    cuda::device_buffer<std::byte> hostBufferToDeviceBuffer(
+        const std::vector<std::byte> &h_buffer)
     {
-        if (h_buffer.empty())
-        {
-            std::cerr << "hostBufferToDeviceBuffer: Unable to create DeviceBuffer" << std::endl;
-            return false;
-        }
-
+        const cuda::stream_ref stream{cudaStream_t{}};
         auto pool = cuda::device_default_memory_pool(cuda::devices[0]);
 
-        d_buffer = cuda::make_buffer<std::byte>(
+        return cuda::make_buffer<std::byte>(
             stream, pool, h_buffer.begin(), h_buffer.end());
-
-        return true;
     }
 }
 

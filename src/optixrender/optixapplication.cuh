@@ -13,6 +13,9 @@
 #include <cuda_runtime.h>
 #include <cuda.h>
 
+#include <cuda/buffer>
+#include <cuda/stream>
+
 #include <Eigen/StdVector>
 #include <Eigen/Dense>
 
@@ -21,14 +24,15 @@
 #include "cudacheck.cuh"
 #include "optixrender/vectormath.cuh"
 
+#include "optixrender/device.cuh"
+#include "optixrender/host.cuh"
+
 namespace OptiXRender
 {
     struct LaughPrams
     {
         OptixTraversableHandle d_ias_handle;
     };
-
-    
 
     void run()
     {
@@ -48,6 +52,24 @@ namespace OptiXRender
 
         std::vector<OptixTraversableHandle> gas_handles;
         gas_handles.reserve(scene_data.mesh.size());
+
+        std::vector<HostPrim> host_prims;
+
+        for (MeshPrimitive &mesh : scene_data.mesh)
+        {
+            HostPrim host_prim;
+            host_prim.h_vertices = createHostBuffer(mesh.positions);
+            host_prim.h_indices = createHostBuffer(mesh.indices);
+            host_prims.push_back(host_prim);
+        }
+
+        std::vector<DevicePrim> device_prims;
+        for (HostPrim &host_prim : host_prims)
+        {
+            device_prims.push_back(DevicePrim{
+                hostBufferToDeviceBuffer(host_prim.h_vertices),
+                hostBufferToDeviceBuffer(host_prim.h_indices)});
+        }
 
         for (MeshPrimitive &mesh : scene_data.mesh)
         {
