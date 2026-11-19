@@ -3,6 +3,7 @@
 
 #include <iostream>
 #include <cstdint>
+#include <optional>
 #include <stdexcept>
 #include <vector>
 
@@ -12,7 +13,6 @@
 #include <optix.h>
 #include <cuda_runtime.h>
 #include <cuda.h>
-
 #include <cuda/buffer>
 #include <cuda/stream>
 
@@ -46,134 +46,162 @@ namespace OptiXRender
             &context_option,
             &context));
 
+        cuda::stream upload_stream{cuda::device_ref{0}};
+        cuda::device_memory_pool_ref upload_pool =
+            cuda::device_default_memory_pool(cuda::devices[0]);
+
+        std::optional<cuda::device_buffer<OptixInstance>>
+            d_instances;
+        std::optional<cuda::device_buffer<std::byte>>
+            d_ias_temp;
+        std::optional<cuda::device_buffer<std::byte>>
+            d_ias_output;
+        OptixTraversableHandle ias_handle = 0;
+
         SceneData scene_data = io::readGLTF("Suzanne.glb");
 
         static_assert(sizeof(Eigen::Vector3f) == sizeof(float3));
 
-        std::vector<OptixTraversableHandle> gas_handles;
-        gas_handles.reserve(scene_data.mesh.size());
-
-        std::vector<HostPrim> host_prims;
-
-        for (MeshPrimitive &mesh : scene_data.mesh)
+        std::vector<HostMesh> host_meshes;
+        for (Mesh &mesh : scene_data.meshes)
         {
-            HostPrim host_prim;
-            host_prim.h_vertices = createHostBuffer(mesh.positions);
-            host_prim.h_indices = createHostBuffer(mesh.indices);
-            host_prims.push_back(host_prim);
+            HostMesh host_mesh;
+            for (Primitive &prim : mesh.primitives)
+            {
+                HostPrim host_prim;
+                host_prim.h_vertices = createHostBuffer(prim.positions);
+                host_prim.h_indices = createHostBuffer(prim.indices);
+                host_mesh.prims.push_back(host_prim);
+            }
+            host_meshes.push_back(host_mesh);
         }
 
-        std::vector<DevicePrim> device_prims;
-        for (HostPrim &host_prim : host_prims)
+        std::vector<DeviceMesh> device_meshes;
+        for (HostMesh &host_mesh : host_meshes)
         {
-            device_prims.push_back(DevicePrim{
-                hostBufferToDeviceBuffer(host_prim.h_vertices),
-                hostBufferToDeviceBuffer(host_prim.h_indices)});
+            DeviceMesh device_mesh;
+            for (HostPrim &host_prim : host_mesh.prims)
+            {
+                device_mesh.prims.push_back(DevicePrim{
+                    hostBufferToDeviceBuffer(
+                        host_prim.h_vertices,
+                        upload_stream,
+                        upload_pool),
+                    hostBufferToDeviceBuffer(
+                        host_prim.h_indices,
+                        upload_stream,
+                        upload_pool)});
+            }
+            device_meshes.push_back(std::move(device_mesh));
         }
 
-        for (MeshPrimitive &mesh : scene_data.mesh)
+        CUDA_CHECK(cudaStreamSynchronize(upload_stream.get()));
+
+        for (DeviceMesh &device_mesh : device_meshes)
         {
-            float3 *d_mesh_potitions;
-            CUDA_CHECK(cudaMalloc(
-                &d_mesh_potitions,
-                mesh.positions.size() * sizeof(Eigen::Vector3f)));
-            CUDA_CHECK(cudaMemcpy(
-                d_mesh_potitions,
-                mesh.positions.data()->data(),
-                mesh.positions.size() * sizeof(Eigen::Vector3f),
-                cudaMemcpyHostToDevice));
+            const std::size_t primitive_count =
+                device_mesh.prims.size();
+            if (primitive_count == 0)
+                continue;
 
-            std::uint32_t *d_mesh_indices;
-            CUDA_CHECK(cudaMalloc(
-                &d_mesh_indices,
-                mesh.indices.size() * sizeof(std::uint32_t)));
-            CUDA_CHECK(cudaMemcpy(
-                d_mesh_indices,
-                mesh.indices.data(),
-                mesh.indices.size() * sizeof(std::uint32_t),
-                cudaMemcpyHostToDevice));
+            // vertexBuffers points into this vector. Do not resize it
+            // after the build inputs have captured its element addresses.
+            std::vector<CUdeviceptr> vertex_buffers(primitive_count);
+            std::vector<OptixBuildInput> build_inputs(primitive_count);
 
-            OptixBuildInput mesh_input = {};
-            mesh_input.type = OPTIX_BUILD_INPUT_TYPE_TRIANGLES;
+            const unsigned int triangle_flag =
+                OPTIX_GEOMETRY_FLAG_NONE;
 
-            CUdeviceptr d_vertex_buffer =
-                reinterpret_cast<CUdeviceptr>(d_mesh_potitions);
-            unsigned int triangle_flags[1] = {
-                OPTIX_GEOMETRY_FLAG_NONE};
+            for (std::size_t i = 0; i < primitive_count; ++i)
+            {
+                DevicePrim &prim = device_mesh.prims[i];
+                OptixBuildInput &prim_input = build_inputs[i];
 
-            mesh_input.triangleArray.vertexBuffers =
-                &d_vertex_buffer;
-            mesh_input.triangleArray.numVertices =
-                mesh.positions.size();
-            mesh_input.triangleArray.vertexFormat =
-                OPTIX_VERTEX_FORMAT_FLOAT3;
-            mesh_input.triangleArray.indexBuffer =
-                reinterpret_cast<CUdeviceptr>(d_mesh_indices);
-            mesh_input.triangleArray.numIndexTriplets =
-                mesh.indices.size() / 3;
-            mesh_input.triangleArray.indexStrideInBytes =
-                sizeof(std::uint32_t) * 3;
-            mesh_input.triangleArray.indexFormat =
-                OPTIX_INDICES_FORMAT_UNSIGNED_INT3;
-            mesh_input.triangleArray.flags = triangle_flags;
-            mesh_input.triangleArray.numSbtRecords = 1;
+                vertex_buffers[i] =
+                    reinterpret_cast<CUdeviceptr>(
+                        prim.d_vertices_.data());
+
+                prim_input.type = OPTIX_BUILD_INPUT_TYPE_TRIANGLES;
+                prim_input.triangleArray.vertexBuffers =
+                    &vertex_buffers[i];
+                // device_buffer::size() is measured in bytes.
+                prim_input.triangleArray.numVertices =
+                    static_cast<unsigned int>(
+                        prim.d_vertices_.size() / sizeof(float3));
+                prim_input.triangleArray.vertexFormat =
+                    OPTIX_VERTEX_FORMAT_FLOAT3;
+                prim_input.triangleArray.indexBuffer =
+                    reinterpret_cast<CUdeviceptr>(prim.d_indices_.data());
+                prim_input.triangleArray.numIndexTriplets =
+                    static_cast<unsigned int>(
+                        prim.d_indices_.size() /
+                        (sizeof(std::uint32_t) * 3));
+                prim_input.triangleArray.indexStrideInBytes =
+                    sizeof(std::uint32_t) * 3;
+                prim_input.triangleArray.indexFormat =
+                    OPTIX_INDICES_FORMAT_UNSIGNED_INT3;
+                prim_input.triangleArray.flags = &triangle_flag;
+                prim_input.triangleArray.numSbtRecords = 1;
+            }
 
             OptixAccelBuildOptions gas_option = {};
             gas_option.buildFlags = OPTIX_BUILD_FLAG_NONE;
             gas_option.operation = OPTIX_BUILD_OPERATION_BUILD;
 
             OptixAccelBufferSizes gas_buffer_size;
+            // The build-input backing arrays must remain alive until the
+            // asynchronous build has completed on upload_stream.
             OPTIX_CHECK(optixAccelComputeMemoryUsage(
                 context,
                 &gas_option,
-                &mesh_input,
-                1,
+                build_inputs.data(),
+                static_cast<unsigned int>(build_inputs.size()),
                 &gas_buffer_size));
 
-            CUdeviceptr d_gas_temp;
-            CUdeviceptr d_gas_output;
+            CUdeviceptr d_gas_temp = 0;
             CUDA_CHECK(cudaMalloc(
-                (void **)&d_gas_temp,
+                reinterpret_cast<void **>(&d_gas_temp),
                 gas_buffer_size.tempSizeInBytes));
             CUDA_CHECK(cudaMalloc(
-                (void **)&d_gas_output,
+                reinterpret_cast<void **>(&device_mesh.d_gas),
                 gas_buffer_size.outputSizeInBytes));
 
-            OptixTraversableHandle gas_handle = 0;
             OPTIX_CHECK(optixAccelBuild(
                 context,
-                0,
+                upload_stream.get(),
                 &gas_option,
-                &mesh_input,
-                1,
+                build_inputs.data(),
+                static_cast<unsigned int>(build_inputs.size()),
                 d_gas_temp,
                 gas_buffer_size.tempSizeInBytes,
-                d_gas_output,
+                device_mesh.d_gas,
                 gas_buffer_size.outputSizeInBytes,
-                &gas_handle,
+                &device_mesh.gas_handle,
                 nullptr,
                 0));
 
-            CUDA_CHECK(cudaStreamSynchronize(0));
+            CUDA_CHECK(cudaStreamSynchronize(upload_stream.get()));
             CUDA_CHECK(cudaFree(
                 reinterpret_cast<void *>(d_gas_temp)));
-            gas_handles.push_back(gas_handle);
         }
 
-        std::vector<OptixInstance> instances;
+        std::vector<OptixInstance> optix_instances;
 
-        int instance_id = 0;
+        int count_instance_id = 0;
+        unsigned int sbt_offset = 0;
         for (SceneNode &node : scene_data.nodes)
         {
             for (std::uint32_t mesh_idx : node.mesh_idx)
             {
-                OptixInstance instance = {};
-                instance.instanceId = instance_id++;
-                instance.sbtOffset = 0;
-                instance.visibilityMask = 255;
-                instance.flags = OPTIX_INSTANCE_FLAG_NONE;
-                instance.traversableHandle =
-                    gas_handles[mesh_idx];
+                OptixInstance optix_instance = {};
+                memset(&optix_instance, 0, sizeof(OptixInstance));
+
+                optix_instance.flags = OPTIX_INSTANCE_FLAG_NONE;
+                optix_instance.instanceId = static_cast<unsigned int>(count_instance_id++);
+                optix_instance.sbtOffset = sbt_offset;
+                optix_instance.visibilityMask = 255;
+                optix_instance.traversableHandle =
+                    device_meshes[mesh_idx].gas_handle;
 
                 const Eigen::Matrix4f local_to_world =
                     node.local_to_world.matrix();
@@ -182,32 +210,33 @@ namespace OptiXRender
                 {
                     for (int column = 0; column < 4; ++column)
                     {
-                        instance.transform[row * 4 + column] =
+                        optix_instance.transform[row * 4 + column] =
                             local_to_world(row, column);
                     }
                 }
 
-                instances.push_back(instance);
+                // 理论上这后面还要乘上一个 RAY_TYPE_NUM
+                // 但是射线我还没写
+                sbt_offset += static_cast<unsigned int>(device_meshes[mesh_idx].prims.size());
+                optix_instances.push_back(optix_instance);
             }
         }
 
-        CUdeviceptr d_instances;
-        size_t instances_size =
-            sizeof(OptixInstance) * instances.size();
-        CUDA_CHECK(cudaMalloc(
-            (void **)&d_instances,
-            instances_size));
-        CUDA_CHECK(cudaMemcpy(
-            (void *)d_instances,
-            instances.data(),
-            instances_size,
-            cudaMemcpyHostToDevice));
+        d_instances.emplace(
+            cuda::make_buffer<OptixInstance>(
+                upload_stream,
+                upload_pool,
+                optix_instances.begin(),
+                optix_instances.end()));
 
         OptixBuildInput ias_input = {};
         ias_input.type = OPTIX_BUILD_INPUT_TYPE_INSTANCES;
-        ias_input.instanceArray.instances = d_instances;
+        ias_input.instanceArray.instances =
+            reinterpret_cast<CUdeviceptr>(
+                d_instances->data());
         ias_input.instanceArray.numInstances =
-            instances.size();
+            static_cast<unsigned int>(
+                d_instances->size());
 
         OptixAccelBuildOptions ias_option = {};
         ias_option.buildFlags = OPTIX_BUILD_FLAG_NONE;
@@ -221,31 +250,37 @@ namespace OptiXRender
             1,
             &ias_buffer_size));
 
-        CUdeviceptr d_ias_temp;
-        CUdeviceptr d_ias_output;
-        CUDA_CHECK(cudaMalloc(
-            (void **)&d_ias_temp,
-            ias_buffer_size.tempSizeInBytes));
-        CUDA_CHECK(cudaMalloc(
-            (void **)&d_ias_output,
-            ias_buffer_size.outputSizeInBytes));
+        d_ias_temp.emplace(
+            cuda::make_buffer<std::byte>(
+                upload_stream,
+                upload_pool,
+                ias_buffer_size.tempSizeInBytes,
+                cuda::no_init));
+        d_ias_output.emplace(
+            cuda::make_buffer<std::byte>(
+                upload_stream,
+                upload_pool,
+                ias_buffer_size.outputSizeInBytes,
+                cuda::no_init));
 
-        OptixTraversableHandle ias_handle = 0;
         OPTIX_CHECK(optixAccelBuild(
             context,
-            0,
+            upload_stream.get(),
             &ias_option,
             &ias_input,
             1,
-            d_ias_temp,
-            ias_buffer_size.tempSizeInBytes,
-            d_ias_output,
-            ias_buffer_size.outputSizeInBytes,
+            reinterpret_cast<CUdeviceptr>(
+                d_ias_temp->data()),
+            d_ias_temp->size(),
+            reinterpret_cast<CUdeviceptr>(
+                d_ias_output->data()),
+            d_ias_output->size(),
             &ias_handle,
             nullptr,
             0));
 
-        CUDA_CHECK(cudaStreamSynchronize(0));
+        CUDA_CHECK(cudaStreamSynchronize(upload_stream.get()));
+        d_ias_temp.reset();
     }
 }
 

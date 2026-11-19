@@ -55,7 +55,7 @@ namespace Preview
         const SceneData &scene_data)
     {
         std::vector<MeshInstanceBatchData> result;
-        result.resize(scene_data.mesh.size());
+        result.resize(scene_data.meshes.size());
 
         for (std::uint32_t mesh_idx = 0;
              mesh_idx < result.size();
@@ -92,7 +92,7 @@ namespace Preview
     }
 
     GpuInstancedMesh::GpuInstancedMesh(
-        const MeshPrimitive &mesh,
+        const Primitive &mesh,
         const std::vector<MeshInstanceData> &instances)
     {
         glGenVertexArrays(1, &vao_);

@@ -228,9 +228,16 @@ namespace Preview
 
             for (std::uint32_t i = 0; i < mesh_instance.size(); i++)
             {
-                gpu_meshes.emplace_back(
-                    scene.mesh[mesh_instance[i].mesh_idx],
-                    mesh_instance[i].instances);
+                const Mesh &mesh =
+                    scene.meshes[mesh_instance[i].mesh_idx];
+
+                for (const Primitive &primitive :
+                     mesh.primitives)
+                {
+                    gpu_meshes.emplace_back(
+                        primitive,
+                        mesh_instance[i].instances);
+                }
             }
 
             double previous_time = glfwGetTime();

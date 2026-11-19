@@ -31,7 +31,7 @@ namespace Preview
     {
     public:
         GpuInstancedMesh(
-            const MeshPrimitive &mesh,
+            const Primitive &mesh,
             const std::vector<MeshInstanceData> &instances);
 
         ~GpuInstancedMesh();

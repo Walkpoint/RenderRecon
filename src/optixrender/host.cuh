@@ -22,6 +22,11 @@ namespace OptiXRender
         }
         return buffer;
     }
+
+    struct HostMesh
+    {
+        std::vector<HostPrim> prims;
+    };
 }
 
 #endif

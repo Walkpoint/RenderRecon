@@ -4,6 +4,7 @@
     "dependencies": [
         "eigen3",
         "assimp",
+        "fastgltf",
         "glfw3",
         "glm",
         {

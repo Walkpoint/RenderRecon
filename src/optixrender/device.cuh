@@ -8,6 +8,9 @@
 #include <stdexcept>
 #include <iostream>
 
+#include <cuda_runtime.h>
+#include <optix.h>
+
 namespace OptiXRender
 {
     struct DevicePrim
@@ -17,14 +20,53 @@ namespace OptiXRender
     };
 
     cuda::device_buffer<std::byte> hostBufferToDeviceBuffer(
-        const std::vector<std::byte> &h_buffer)
+        const std::vector<std::byte> &h_buffer,
+        cuda::stream_ref stream,
+        cuda::device_memory_pool_ref &pool)
     {
-        const cuda::stream_ref stream{cudaStream_t{}};
-        auto pool = cuda::device_default_memory_pool(cuda::devices[0]);
-
         return cuda::make_buffer<std::byte>(
             stream, pool, h_buffer.begin(), h_buffer.end());
     }
+
+    struct DeviceMesh
+    {
+        DeviceMesh() : gas_handle(0), d_gas(0)
+        {
+        }
+
+        ~DeviceMesh()
+        {
+            if (d_gas)
+            {
+                CUDA_CHECK(cudaFree(reinterpret_cast<void *>(d_gas)));
+            }
+        }
+
+        DeviceMesh(DeviceMesh &&that) noexcept
+        {
+            operator=(std::move(that));
+        }
+        DeviceMesh &operator=(const DeviceMesh &) = delete;
+        DeviceMesh &operator=(DeviceMesh &) = delete;
+        DeviceMesh &operator=(DeviceMesh &&that) noexcept
+        {
+            if (this != &that)
+            {
+                gas_handle = that.gas_handle;
+                d_gas = that.d_gas;
+                prims = std::move(that.prims);
+
+                that.gas_handle = 0;
+                that.d_gas = 0;
+            }
+            return *this;
+        }
+
+        OptixTraversableHandle gas_handle;
+        CUdeviceptr d_gas;
+
+        std::vector<DevicePrim> prims;
+    };
 }
 
 #endif

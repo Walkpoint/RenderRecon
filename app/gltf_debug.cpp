@@ -30,8 +30,8 @@ int main()
     {
         for (const std::uint32_t mesh_idx : node.mesh_idx)
         {
-            const MeshPrimitive &mesh =
-                scene.mesh.at(mesh_idx);
+            const Primitive &mesh =
+                scene.meshes.at(mesh_idx);
 
             for (const Eigen::Vector3f &position_local :
                  mesh.positions)

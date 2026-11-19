@@ -17,6 +17,7 @@ find_package(Eigen3 CONFIG REQUIRED)
 find_package(OpenMP REQUIRED)
 
 find_package(assimp CONFIG REQUIRED)
+find_package(fastgltf CONFIG REQUIRED)
 find_package(glfw3 CONFIG REQUIRED)
 find_package(glm CONFIG REQUIRED)
 find_package(imgui CONFIG REQUIRED)
@@ -66,6 +67,7 @@ target_link_libraries(RenderRecon PRIVATE
     Eigen3::Eigen
     OpenMP::OpenMP_CXX
     assimp::assimp
+    fastgltf::fastgltf
 )
 
 add_executable(EpipolarPipeline
@@ -82,6 +84,7 @@ add_executable(GLTFDebug
 target_link_libraries(GLTFDebug PRIVATE
     Eigen3::Eigen
     assimp::assimp
+    fastgltf::fastgltf
 )
 
 target_include_directories(EpipolarPipeline PRIVATE
@@ -123,6 +126,7 @@ target_link_libraries(GLTFPreview PRIVATE
     OpenGL::GL
     Eigen3::Eigen
     assimp::assimp
+    fastgltf::fastgltf
 )
 
 target_include_directories(GLTFPreview PRIVATE
@@ -138,6 +142,8 @@ add_executable(OptixRayTracer
     src/optixrender/vectormath.cuh
     src/optixrender/host.cuh
     src/optixrender/device.cuh
+    src/optixrender/geometrydata.h
+    src/optixrender/materialdata.h
 )
 
 target_include_directories(OptixRayTracer PRIVATE
@@ -148,6 +154,7 @@ target_include_directories(OptixRayTracer PRIVATE
 target_link_libraries(OptixRayTracer PRIVATE
     Eigen3::Eigen
     assimp::assimp
+    fastgltf::fastgltf
     CUDA::cudart
     CUDA::cuda_driver
 )
@@ -156,6 +163,11 @@ set_target_properties(OptixRayTracer PROPERTIES
     CUDA_STANDARD 17
     CUDA_STANDARD_REQUIRED ON
 )
+
+if(MSVC)
+    target_compile_options(OptixRayTracer PRIVATE
+        "$<$<COMPILE_LANGUAGE:CUDA>:-Xcompiler=/Zc:preprocessor>")
+endif()
 
 add_custom_command(TARGET GLTFPreview POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
