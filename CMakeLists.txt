@@ -142,6 +142,7 @@ add_executable(OptixRayTracer
     src/optixrender/vectormath.cuh
     src/optixrender/host.cuh
     src/optixrender/device.cuh
+    src/optixrender/hitgroupdata.h
     src/optixrender/geometrydata.h
     src/optixrender/materialdata.h
 )

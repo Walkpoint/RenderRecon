@@ -1,0 +1,19 @@
+{
+    "configurations": [
+        {
+            "name": "RenderRecon",
+            "includePath": [
+                "${workspaceFolder}/src",
+                "${workspaceFolder}/out/build/Visual Studio Community 2026 Release - amd64/vcpkg_installed/x64-windows/include",
+                "${workspaceFolder}/out/build/Visual Studio Community 2026 Release - amd64/vcpkg_installed/x64-windows/include/eigen3",
+                "C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v13.4/include",
+                "C:/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v13.4/include/cccl",
+                "C:/ProgramData/NVIDIA Corporation/OptiX SDK 9.1.0/include"
+            ],
+            "cStandard": "c17",
+            "cppStandard": "c++17",
+            "intelliSenseMode": "windows-msvc-x64"
+        }
+    ],
+    "version": 4
+}
